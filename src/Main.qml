@@ -36,7 +36,11 @@ ApplicationWindow {
     readonly property var series: {
         // Checked for color blindness on these backgrounds. Colors stay with the class.
         const colors = theme.dark ? ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] : ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-        return page === "compare" ? backend.courses.map((c, i) => ({name: c.title, color: colors[i] ?? theme.secondary, points: backend.history(c)})).filter(x => x.points.length > 1) : []
+        if (page !== "compare") return []
+        const all = backend.courses.map((c, i) => ({name: c.title, color: colors[i] ?? theme.secondary, points: backend.history(c)})).filter(x => x.points.length > 1)
+        const dates = [].concat(...all.map(x => x.points.map(p => p.date))).sort()
+        // Every class spans the same dates, holding its grade before its first and after its last score, so no line stops short.
+        return all.map(x => ({name: x.name, color: x.color, points: [{date: dates[0], percent: x.points[0].percent}].concat(x.points, {date: dates[dates.length - 1], percent: x.points[x.points.length - 1].percent})}))
     }
     readonly property var lone: page === "course" && tab === 2 && course ? [{name: course.title, color: String(theme.accent), points: backend.history(course)}].filter(x => x.points.length > 1) : []
     property bool studyFirst
