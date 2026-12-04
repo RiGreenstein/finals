@@ -1,0 +1,13 @@
+#!/bin/sh
+# Installs for this user only, so no password is needed.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+"$ROOT/bin/build"
+install -Dm755 "$ROOT/build/finals" "$HOME/.local/bin/finals"
+install -Dm644 "$ROOT/data/finals.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/finals.svg"
+install -Dm644 "$ROOT/data/finals.desktop" "$HOME/.local/share/applications/finals.desktop"
+sed -i "s|^Exec=.*|Exec=$HOME/.local/bin/finals|" "$HOME/.local/share/applications/finals.desktop"
+install -Dm644 -t "$HOME/.config/systemd/user" "$ROOT/data/finals.service" "$ROOT/data/finals.timer"
+systemctl --user daemon-reload
+systemctl --user enable --now finals.timer

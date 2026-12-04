@@ -1,0 +1,10 @@
+[Unit]
+Description=Check StudentVUE grades every 30 minutes
+
+[Timer]
+OnStartupSec=3min
+OnUnitActiveSec=30min
+RandomizedDelaySec=3min
+
+[Install]
+WantedBy=timers.target

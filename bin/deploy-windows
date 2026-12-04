@@ -1,0 +1,7 @@
+#!/bin/sh
+# Builds on the Windows PC and installs there, with a task that checks every 10 minutes, logged in or not.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+PC="${1:-homepc}"
+tar -C "$ROOT" -cf - finals.pro src data tests bin/windows.ps1 | ssh -T "$PC" 'cd %USERPROFILE%\finals-build && (if not exist finals mkdir finals) && tar -xf - -C finals'
+ssh -T "$PC" 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File %USERPROFILE%\finals-build\finals\bin\windows.ps1'

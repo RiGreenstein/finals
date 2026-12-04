@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Finals
+Comment=StudentVUE grades and what you need on finals
+Exec=finals
+Icon=finals
+Terminal=false
+Categories=Education;
+StartupWMClass=finals

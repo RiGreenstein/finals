@@ -1,0 +1,84 @@
+# Pushing a v* tag tests and builds on Linux and Windows, then publishes a release with checksums and GitHub-signed build provenance.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04 # Oldest glibc still on GitHub, so the AppImage runs on more systems
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          cache: true
+      - name: Test
+        run: sudo apt-get update -q && sudo apt-get install -yq libfuse2 libxcb-cursor0 libxkbcommon-x11-0 && QT_QPA_PLATFORM=offscreen bin/test
+      - name: AppImage
+        run: |
+          bin/build
+          mkdir -p AppDir/usr/bin && cp build/finals AppDir/usr/bin/
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+                  https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          QML_SOURCES_PATHS=src EXTRA_PLATFORM_PLUGINS=libqwayland-generic.so \
+            ./linuxdeploy-x86_64.AppImage --appdir AppDir -d data/finals.desktop -i data/finals.svg --plugin qt --output appimage
+          mv Finals*.AppImage Finals-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: Finals-x86_64.AppImage }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          arch: win64_mingw
+          tools: tools_mingw1310
+          cache: true
+      - name: Test and build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = "$env:IQTA_TOOLS\mingw1310_64\bin;$env:PATH"
+          function run { & $args[0] @($args | Select-Object -Skip 1); if ($LASTEXITCODE) { throw "$($args[0]) failed" } }
+          New-Item -ItemType Directory -Force build\tests, Finals | Out-Null
+          Push-Location build\tests; run qmake ..\..\tests\finals_tests.pro; run mingw32-make -s -j4
+          run (Get-ChildItem -Recurse -Filter finals_tests.exe | Select-Object -First 1).FullName -silent; Pop-Location
+          Push-Location build; run qmake ..\finals.pro; run mingw32-make -s -j4; Pop-Location
+          Copy-Item build\release\finals.exe Finals\
+          run windeployqt --release --no-translations --qmldir src Finals\finals.exe
+          Compress-Archive Finals\* Finals-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Finals-windows-x64.zip }
+
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: sha256sum Finals-x86_64.AppImage Finals-windows-x64.zip > SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            Finals-x86_64.AppImage
+            Finals-windows-x64.zip
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Finals $GITHUB_REF_NAME" --notes \
+          "Linux: download the AppImage, \`chmod +x\` it and run it. It uses \`secret-tool\`, \`notify-send\` and \`curl\` from your system.
+          Windows: unzip and run finals.exe.
+
+          Verify a download: \`gh attestation verify <file> -R $GITHUB_REPOSITORY\`, or compare it with SHA256SUMS." \
+            Finals-x86_64.AppImage Finals-windows-x64.zip SHA256SUMS

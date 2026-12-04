@@ -1,0 +1,9 @@
+#!/bin/sh
+# Gives the Windows PC every profile's sign-in and alert settings, over SSH. Run again after changing them.
+set -eu
+PC="${1:-homepc}"
+finals export | ssh -T "$PC" '%LOCALAPPDATA%\Programs\Finals\finals.exe import'
+echo "Sent. Checking your grades from the PC..."
+ssh -T "$PC" '%LOCALAPPDATA%\Programs\Finals\finals.exe check --force'
+finals handover
+echo "Your PC now checks every 10 minutes and sends the emails and phone alerts."

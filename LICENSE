@@ -1,0 +1,2 @@
+src/theme.h, src/theme.cpp and the bin scripts derive from Omacut and Monologue,
+MIT License, copyright David Heinemeier Hansson.
