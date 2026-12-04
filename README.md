@@ -21,6 +21,19 @@ in the keyring; grades are in `~/.local/share/finals`, other profiles in its `pr
 | ? | Shortcuts |
 | Q | Quit |
 
+## Waybar
+
+`finals bar` prints Waybar's JSON module format. Add `"custom/finals"` to a modules list and:
+
+```jsonc
+"custom/finals": {
+  "exec": "~/.local/bin/finals bar",
+  "return-type": "json",
+  "interval": 5,
+  "on-click": "omarchy-launch-or-focus finals ~/.local/bin/finals"
+}
+```
+
 ## Windows PC
 
 `bin/deploy-windows` builds and installs on the PC over SSH; `bin/to-pc` hands it every profile's sign-in and alert settings.
