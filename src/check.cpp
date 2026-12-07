@@ -657,14 +657,17 @@ QString pcProblem(QVariantMap &state, const QVariantMap &pc, const QDateTime &no
                    : tr("Your PC can't be reached. Last check: %1.").arg(seen.toString("MMM d, h:mm AP"));
 }
 
-static QVariantMap pcState(const QString &host) {
+// Started before the grades are fetched, so a PC that is off costs no extra wait.
+static void askPc(QProcess &ssh, const QString &host) {
     static const QRegularExpression plain("^[A-Za-z0-9][A-Za-z0-9._-]*$");
     if (!plain.match(host).hasMatch())
-        return {};
-    QProcess ssh;
+        return;
     ssh.start("ssh", {"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR", host, "type %LOCALAPPDATA%\\finals\\" + (s_profile == "main" ? QString() : "profiles\\" + s_profile + '\\') + "state.json"});
     ssh.closeWriteChannel();
-    if (!ssh.waitForFinished(30000) || ssh.exitCode() != 0)
+}
+static QVariantMap pcState(QProcess &ssh) {
+    ssh.waitForFinished(30000); // It may have finished already
+    if (ssh.state() != QProcess::NotRunning || ssh.exitStatus() != QProcess::NormalExit || ssh.exitCode() != 0)
         return {};
     return QJsonDocument::fromJson(ssh.readAllStandardOutput()).toVariant().toMap();
 }
@@ -686,6 +689,9 @@ QString run(bool force) {
     if (!force && waits(state, now))
         return {};
     state["tried"] = now.toString(Qt::ISODate);
+    QProcess ssh;
+    if (config["pc"].toBool())
+        askPc(ssh, config.value("pcHost", "homepc").toString());
 
     const QString password = secret("password");
     Result r;
@@ -750,7 +756,7 @@ QString run(bool force) {
         if (writeMap("semesters.json", semesters))
             state["looked"] = now.date().toString(Qt::ISODate);
         if (config["pc"].toBool()) { // Only while this computer is online itself
-            const QString was = state["pcProblem"].toString(), is = pcProblem(state, pcState(config.value("pcHost", "homepc").toString()), now);
+            const QString was = state["pcProblem"].toString(), is = pcProblem(state, pcState(ssh), now);
             state["pcProblem"] = is;
             if (!is.isEmpty() && was.isEmpty())
                 popup(named(tr("Finals on your PC")), is);
