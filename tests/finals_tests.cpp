@@ -171,6 +171,26 @@ private slots:
         QCOMPARE(Check::markPeriod({m("P4")})["Name"].toString(), "P4");
         QVERIFY(Check::markPeriod({}).isEmpty());
     }
+    void semesterFromPeriods() {
+        auto cls = [](const char *mark, QVariantList grades, QVariantList work) {
+            return QVariantMap{{"id", 1}, {"name", "Spanish"}, {"data", QVariantMap{{"GradingPeriodName", "Fall"}, {"isAssignmentWeightingOn", true},
+                {"classGrades", QVariantList{QVariantMap{{"calculatedMark", mark}, {"maxValue", 100}, {"totalWeightedPercentage", 0}}}},
+                {"measureTypes", QVariantList{QVariantMap{{"id", 7}, {"name", "Tests"}, {"weight", 60}}, QVariantMap{{"id", 8}, {"name", "Class"}, {"weight", 40}}}},
+                {"measureTypeGrades", grades}, {"assignments", work}}}};
+        };
+        auto g = [](int id, double w, double pts, double of) { return QVariant(QVariantMap{{"measureTypeId", id}, {"measureTypeWeight", w}, {"points", pts}, {"pointsPossible", of}}); };
+        auto a = [](const char *id, int type, double score, double of) { return QVariant(QVariantMap{{"gradeBookId", id}, {"measureTypeId", type}, {"score", score}, {"pointsPossible", of}}); };
+        const auto semester = cls("N/A", {}, {});
+        QVERIFY(Check::ungraded(semester["data"].toMap()));
+        QVERIFY(!Check::ungraded(cls("B", {}, {})["data"].toMap()));
+        const auto p1 = cls("A", {g(7, 60, 9, 10), g(8, 40, 10, 10)}, {a("1", 7, 9, 10), a("2", 8, 10, 10)});
+        const auto p2 = cls("C", {g(7, 60, 6, 10), g(8, 40, 5, 10)}, {a("3", 7, 6, 10), a("4", 8, 5, 10)});
+        const auto course = Grades::fromPortal("Fall", {Check::combined(semester, {p1, p2})})["courses"].toList()[0].toMap();
+        QCOMPARE(course["assignments"].toList().size(), 4);
+        QCOMPARE(course["id"].toString(), "1|Spanish|Fall"); // The same class as before, so no news of a new one
+        QCOMPARE(course["percent"].toDouble(), 60 * 15 / 20. + 40 * 15 / 20.); // Points added up, not the periods averaged
+        QVERIFY(Check::ungraded(Check::combined(semester, {p1})["data"].toMap())); // Still no letter of its own: Finals gives it one
+    }
     void pcHealth() {
         const auto now = QDateTime::fromString("2026-12-02T12:00:00", Qt::ISODate);
         QVariantMap s;

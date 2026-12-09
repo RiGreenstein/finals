@@ -27,6 +27,11 @@ QVariantMap scriptObject(const QString &html, const QString &name);
 
 // The semester, where a period such as "P3/S1" has both. Else the first.
 QVariantMap markPeriod(const QVariantList &marks);
+// A class the website shows with no grade for this mark, such as N/A for a semester its teacher leaves blank.
+bool ungraded(const QVariantMap &classData);
+// The class as the website loads it ({id, name, teacher, data, items}), with the work and category points of each period
+// in `parts` added up as one grade, for a semester that has none of its own.
+QVariantMap combined(QVariantMap semester, const QVariantList &parts);
 
 bool storeSecret(const QString &kind, const QString &value); // "" removes it
 QString secret(const QString &kind);

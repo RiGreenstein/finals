@@ -165,11 +165,9 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
     }
     if (period.isEmpty() || student.isEmpty())
         return {{}, tr("Signed in, but the gradebook page could not be read (HTTP %1).").arg(r.status)};
-    auto load = [&](const QVariantMap &period) -> Result {
-    const auto chosen = Check::markPeriod(period["MarkPeriods"].toList());
-    const QVariant mark = chosen["GU"];
-
     QString failed;
+    // only: class names to load, all when empty
+    auto fetch = [&](const QVariantMap &period, const QVariant &mark, const QStringList &only) -> QVariantList {
     auto call = [&](const QString &path, const QVariantMap &body, QList<std::pair<QByteArray, QByteArray>> headers) {
         headers += {{"Content-Type", "application/json; charset=UTF-8"}, {"Accept", "application/json"}, {"X-Requested-With", "XMLHttpRequest"},
                     {"Origin", origin}, {"Referer", (gradebook + "&studentGU=" + student).toUtf8()}};
@@ -196,12 +194,14 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
     const auto found = list["Data"].toMap()["Classes"].toList();
     for (const auto &v : found) { // One at a time: loading a class moves the session to it
         const auto info = v.toMap();
+        if (!only.isEmpty() && !only.contains(info["Name"].toString()))
+            continue;
         const QByteArray key = service("LoadControl", {{"control", info["ClassDetailControl"]}, {"parameters", QVariantMap{
             {"schoolID", period["schoolID"]}, {"classID", info["ID"]}, {"gradePeriodGU", period["GU"]}, {"subjectID", -1}, {"teacherID", -1},
             {"markPeriodGU", mark}, {"assignmentID", -1}, {"standardIdentifier", QVariant::fromValue(nullptr)}, {"viewName", QVariant::fromValue(nullptr)},
             {"studentGU", student}, {"AGU", "0"}, {"OrgYearGU", period["OrgYearGU"]}}}})["FOCUS_KEY"].toString().remove('\r').remove('\n').toUtf8();
         if (!failed.isEmpty())
-            return {{}, failed};
+            return {};
         if (key.isEmpty())
             continue; // A class without a gradebook
         const auto data = transfer(key, "genericdata.classdata", "GetClassData", {});
@@ -212,14 +212,52 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
             {"group", QVariantList{QVariantMap{{"Selector", "Week"}, {"desc", false}}}}, {"requireTotalCount", true}, {"userData", QVariantMap()}}},
             {"clientState", QVariantMap()}});
         if (!failed.isEmpty())
-            return {{}, failed};
+            return {};
         classes.append(QVariantMap{{"id", info["ID"]}, {"name", info["Name"]}, {"teacher", info["TeacherName"]}, {"data", data}, {"items", items}});
     }
-    if (!failed.isEmpty())
-        return {{}, failed};
-    if (classes.isEmpty() && !found.isEmpty())
-        return {{}, tr("Signed in and found %1 classes, but none has grades Finals can read.").arg(found.size())};
-    return {Grades::fromPortal(chosen.value("Name", period["Name"]).toString(), classes), {}};
+    if (failed.isEmpty() && classes.isEmpty() && !found.isEmpty() && only.isEmpty())
+        failed = tr("Signed in and found %1 classes, but none has grades Finals can read.").arg(found.size());
+    return classes;
+    };
+    auto load = [&](const QVariantMap &period) -> Result {
+        const auto chosen = Check::markPeriod(period["MarkPeriods"].toList());
+        auto classes = fetch(period, chosen["GU"], {});
+        QStringList blank;
+        for (const auto &c : classes)
+            if (Check::ungraded(c.toMap()["data"].toMap()))
+                blank += c.toMap()["name"].toString();
+        // A class with no semester grade gets the periods of the semester added up: this one's own and those since the last.
+        if (failed.isEmpty() && !blank.isEmpty() && !Check::semesterKey(chosen["Name"].toString(), QDate::currentDate()).isEmpty()) {
+            QVariantList parts;
+            for (qsizetype i = periods.indexOf(period); i >= 0; --i) {
+                const auto p = periods[i].toMap();
+                QVariant mark;
+                bool semester = false;
+                for (const auto &m : p["MarkPeriods"].toList()) {
+                    if (!Check::semesterKey(m.toMap()["Name"].toString(), QDate::currentDate()).isEmpty())
+                        semester = true;
+                    else if (mark.isNull())
+                        mark = m.toMap()["GU"];
+                }
+                if (semester && p["GU"] != period["GU"])
+                    break;
+                if (!mark.isNull())
+                    parts += fetch(p, mark, blank);
+                if (!failed.isEmpty())
+                    break;
+            }
+            for (auto &c : classes) {
+                QVariantList own;
+                for (const auto &part : parts)
+                    if (part.toMap()["name"] == c.toMap()["name"])
+                        own += part;
+                if (!own.isEmpty())
+                    c = Check::combined(c.toMap(), own);
+            }
+        }
+        if (!failed.isEmpty())
+            return {{}, failed};
+        return {Grades::fromPortal(chosen.value("Name", period["Name"]).toString(), classes), {}};
     };
     Result result = load(period);
     if (previous && !before.isEmpty() && result.problem.isEmpty())
@@ -417,6 +455,47 @@ QVariantMap markPeriod(const QVariantList &marks) {
         if (!semesterKey(m.toMap()["Name"].toString(), QDate::currentDate()).isEmpty())
             return m.toMap();
     return marks.value(0).toMap();
+}
+bool ungraded(const QVariantMap &data) {
+    const auto g = data["classGrades"].toList().value(0).toMap();
+    const QString mark = g["manualMark"].toString().isEmpty() ? g["calculatedMark"].toString() : g["manualMark"].toString();
+    return mark.isEmpty() || mark.startsWith("N/A");
+}
+QVariantMap combined(QVariantMap semester, const QVariantList &parts) {
+    auto data = semester["data"].toMap();
+    QVariantList groups = semester["items"].toMap()["responseData"].toMap()["data"].toList();
+    // Lists of objects joined on an id; with `sum`, these fields are added where the id repeats.
+    auto join = [](QVariantList into, const QVariantList &more, const QString &id, const QStringList &sum = {}) {
+        for (const auto &v : more) {
+            const auto m = v.toMap();
+            auto at = std::find_if(into.begin(), into.end(), [&](const QVariant &x) { return x.toMap()[id] == m[id]; });
+            if (at == into.end()) {
+                into.append(m);
+            } else if (!sum.isEmpty()) {
+                auto was = at->toMap();
+                for (const auto &f : sum)
+                    was[f] = was[f].toDouble() + m[f].toDouble();
+                *at = was;
+            }
+        }
+        return into;
+    };
+    QVariantList grades; // Only the periods' own: the semester's are all empty
+    for (const auto &v : parts) {
+        const auto d = v.toMap()["data"].toMap();
+        data["assignments"] = join(data["assignments"].toList(), d["assignments"].toList(), "gradeBookId");
+        data["measureTypes"] = join(data["measureTypes"].toList(), d["measureTypes"].toList(), "id");
+        data["gradeBookCategories"] = join(data["gradeBookCategories"].toList(), d["gradeBookCategories"].toList(), "id");
+        grades = join(grades, d["measureTypeGrades"].toList(), "measureTypeId", {"points", "pointsPossible", "assignmentCount"});
+        if (d["isAssignmentWeightingOn"].toBool())
+            data["isAssignmentWeightingOn"] = true;
+        groups += v.toMap()["items"].toMap()["responseData"].toMap()["data"].toList();
+    }
+    data["measureTypeGrades"] = grades;
+    data["classGrades"] = QVariantList{QVariantMap{{"maxValue", 0}}}; // No letter or percentage: Finals works it out from the points
+    semester["data"] = data;
+    semester["items"] = QVariantMap{{"responseData", QVariantMap{{"data", groups}}}};
+    return semester;
 }
 QVariantMap scriptObject(const QString &html, const QString &name) {
     const auto at = QRegularExpression(QRegularExpression::escape(name) + "\\s*=\\s*(?=\\{)").match(html);
