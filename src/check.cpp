@@ -163,6 +163,8 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
         if (!Check::semesterKey(Check::markPeriod(p["MarkPeriods"].toList())["Name"].toString(), QDate::currentDate()).isEmpty())
             before = p;
     }
+    if ((period.isEmpty() || student.isEmpty()) && html.contains("Acknowledgements.aspx"))
+        return {{}, tr("StudentVUE wants something acknowledged first. Sign in on the StudentVUE website once and press Acknowledge.")};
     if (period.isEmpty() || student.isEmpty())
         return {{}, tr("Signed in, but the gradebook page could not be read (HTTP %1).").arg(r.status)};
     QString failed;
