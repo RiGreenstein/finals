@@ -21,6 +21,8 @@ bool writeMap(const QString &name, const QVariantMap &map);
 QString baseUrl(const QString &typed);
 
 // The fields of the website's sign-in form, filled in and encoded. Empty when there is no such form.
+// The form that presses Skip on a page of documents to acknowledge, empty when it has no Skip.
+QByteArray skipForm(const QString &html);
 QByteArray loginForm(const QString &html, const QString &user, const QString &password);
 // The object a page's script assigns to `name`.
 QVariantMap scriptObject(const QString &html, const QString &name);

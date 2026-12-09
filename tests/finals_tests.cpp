@@ -191,6 +191,12 @@ private slots:
         QCOMPARE(course["percent"].toDouble(), 60 * 15 / 20. + 40 * 15 / 20.); // Points added up, not the periods averaged
         QVERIFY(Check::ungraded(Check::combined(semester, {p1})["data"].toMap())); // Still no letter of its own: Finals gives it one
     }
+    void skipsAcknowledgement() {
+        const QString page = R"(<form action="PXP2_Parent_Acknowledgements.aspx?AGU=0"><input type="hidden" name="__VIEWSTATE" value="v&amp;1" />
+            <input type="submit" name="a$btnYes" value="I Acknowledge" /><input type="submit" name="a$btnSkip" value="Skip" /></form>)";
+        QCOMPARE(Check::skipForm(page), QByteArray("__VIEWSTATE=v%261&a%24btnSkip=Skip"));
+        QVERIFY(Check::skipForm("<input type=\"hidden\" name=\"x\" value=\"1\">").isEmpty());
+    }
     void pcHealth() {
         const auto now = QDateTime::fromString("2026-12-02T12:00:00", Qt::ISODate);
         QVariantMap s;

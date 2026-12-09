@@ -148,7 +148,19 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
 
     const QString gradebook = base + "/PXP2_Gradebook.aspx?AGU=0";
     r = post(gradebook, {}, {});
-    const QString html = QString::fromUtf8(r.body);
+    QString html = QString::fromUtf8(r.body);
+    // Documents to acknowledge stand in front of the gradebook. Skip leaves the answer to the student.
+    static const QRegularExpression action("<form\\b[^>]*action=\"([^\"]*Acknowledgements\\.aspx[^\"]*)\"");
+    for (int i = 0; i < 10; ++i) {
+        const auto m = action.match(html);
+        const QByteArray form = Check::skipForm(html);
+        if (!m.hasMatch() || form.isEmpty())
+            break;
+        const QString to = base + '/' + QString(m.captured(1)).replace("&amp;", "&");
+        post(to, form, {{"Content-Type", "application/x-www-form-urlencoded"}, {"Origin", origin}, {"Referer", to.toUtf8()}});
+        r = post(gradebook, {}, {});
+        html = QString::fromUtf8(r.body);
+    }
     const auto focus = Check::scriptObject(html, "PXP.GBFocusData"), current = Check::scriptObject(html, "PXP.GBCurrentFocus");
     const QString student = current["FocusArgs"].toMap()["studentGU"].toString();
     QVariantMap period, before;
@@ -404,13 +416,26 @@ QString baseUrl(const QString &typed) {
     return "https://" + u.host() + (u.port() > 0 ? ':' + QString::number(u.port()) : QString()) + path;
 }
 
+static QString attribute(const QString &tag, const QString &name) {
+    const auto m = QRegularExpression("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", QRegularExpression::CaseInsensitiveOption).match(tag);
+    QString v = m.captured(1) + m.captured(2);
+    return v.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+}
+static const QRegularExpression tag("<(?:input|button)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
+QByteArray skipForm(const QString &html) {
+    QByteArray out;
+    bool skip = false;
+    for (auto it = tag.globalMatch(html); it.hasNext();) {
+        const QString t = it.next().captured(), name = attribute(t, "name"), type = attribute(t, "type").toLower();
+        const bool button = type == "submit" && name.endsWith("$btnSkip");
+        if (name.isEmpty() || (type != "hidden" && !button))
+            continue;
+        skip |= button;
+        out += (out.isEmpty() ? "" : "&") + QUrl::toPercentEncoding(name) + '=' + QUrl::toPercentEncoding(attribute(t, "value"));
+    }
+    return skip ? out : QByteArray();
+}
 QByteArray loginForm(const QString &html, const QString &user, const QString &password) {
-    static const QRegularExpression tag("<(?:input|button)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
-    auto attribute = [](const QString &tag, const QString &name) {
-        const auto m = QRegularExpression("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", QRegularExpression::CaseInsensitiveOption).match(tag);
-        QString v = m.captured(1) + m.captured(2);
-        return v.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
-    };
     QByteArray out;
     bool named = false, secret = false, submit = false;
     for (auto it = tag.globalMatch(html); it.hasNext();) {
