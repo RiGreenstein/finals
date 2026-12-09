@@ -240,6 +240,11 @@ private slots:
         QCOMPARE(config.count("\nurl ="), 1);
         QVERIFY(!Check::mail(c, "s\r\nBcc: x", "b").contains("\nBcc"));
     }
+    void sender() {
+        const auto own = Check::withSender({{"smtpUser", "a@b"}, {"smtpHost", "h"}, {"email", ""}});
+        QCOMPARE(own["email"].toString(), "a@b"); // Blank sends to the sender
+        QCOMPARE(Check::withSender({{"smtpUser", "a@b"}, {"smtpHost", "h"}, {"email", "c@d"}})["email"].toString(), "c@d");
+    }
 };
 QTEST_GUILESS_MAIN(FinalsTests)
 #include "finals_tests.moc"

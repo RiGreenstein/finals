@@ -37,7 +37,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE QString signIn(const QString &url, const QString &user, const QString &password); // A problem, or ""
     Q_INVOKABLE void signOut();
-    Q_INVOKABLE QString saveAlerts(bool notify, bool mail, const QString &email, const QString &smtpUser, const QString &smtpHost, const QString &password, bool phone, bool pc);
+    Q_INVOKABLE QString saveAlerts(bool notify, bool mail, const QString &email, bool phone, bool pc);
     Q_INVOKABLE void test();
     Q_INVOKABLE void setPlan(const QString &courseId, const QVariantMap &plan); // How the final counts
     Q_INVOKABLE QVariantMap plan(const QVariantMap &course) const;

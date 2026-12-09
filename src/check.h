@@ -30,6 +30,8 @@ QVariantMap markPeriod(const QVariantList &marks);
 
 bool storeSecret(const QString &kind, const QString &value); // "" removes it
 QString secret(const QString &kind);
+QString mailPassword(); // The profile's own, else the main profile's: one app password serves them all
+QVariantMap withSender(QVariantMap config); // Fills the sender and mail server from the main profile, and "Send to" from the sender
 
 // Fetches, stores, and tells what is new. force: also after a rejected password, which otherwise stops
 // checking so the account is not locked. Returns a problem to show, or "".

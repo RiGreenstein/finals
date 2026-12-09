@@ -860,19 +860,17 @@ ApplicationWindow {
         id: settings
         title: qsTr("Settings")
         property string sent
-        readonly property bool gmail: /@gmail\.com$/i.test(from.text.trim())
         onOpened: {
             notify.checked = backend.config.notify ?? true; mail.checked = backend.config.mail ?? false; phone.checked = backend.config.phone ?? false; pc.checked = backend.config.pc ?? false
-            from.text = backend.config.smtpUser ?? ""; host.text = backend.config.smtpHost ?? ""
-            email.text = backend.config.email === from.text ? "" : backend.config.email ?? ""
-            mailPass.text = ""; settingsProblem.text = ""; sent = ""
+            email.text = backend.config.email === backend.config.smtpUser ? "" : backend.config.email ?? ""
+            settingsProblem.text = ""; sent = ""
             profileName.text = backend.profiles.find(p => p.id === backend.profile)?.name ?? ""
             scaleText.text = backend.scale().map(r => r.letter + " " + r.from).join(", ")
         }
         function save() {
             const out = scaleText.text.split(",").map(s => s.trim().match(/^(\S{1,4})\s+(\d+(?:\.\d+)?)$/))
             if (out.some(m => !m)) { settingsProblem.text = qsTr("Write the letter scale like: A 90, B 80, C 70"); return false }
-            settingsProblem.text = backend.renameProfile(profileName.text) || backend.saveAlerts(notify.checked, mail.checked, email.text.trim() || from.text, from.text, gmail ? "smtp.gmail.com" : host.text, mailPass.text, phone.checked, pc.checked)
+            settingsProblem.text = backend.renameProfile(profileName.text) || backend.saveAlerts(notify.checked, mail.checked, email.text.trim(), phone.checked, pc.checked)
             if (settingsProblem.text) return false
             backend.setScale(out.map(m => ({letter: m[1], from: Number(m[2])})).sort((a, b) => b.from - a.from))
             return true
@@ -897,18 +895,7 @@ ApplicationWindow {
             Toggle { Layout.fillWidth: true; id: notify; visible: Qt.platform.os !== "windows"; text: qsTr("Notify me here") }
             Toggle { Layout.fillWidth: true; id: pc; visible: backend.config.pc !== undefined; text: qsTr("My PC sends email and phone alerts") }
             Toggle { Layout.fillWidth: true; id: mail; text: qsTr("Email me") }
-            ColumnLayout {
-                visible: mail.checked
-                spacing: 8
-                Field { id: from; Layout.fillWidth: true; placeholderText: qsTr("Your Gmail address") }
-                Field { id: host; visible: !settings.gmail && from.text.includes("@"); Layout.fillWidth: true; placeholderText: qsTr("Mail server") }
-                RowLayout {
-                    spacing: 8
-                    Field { id: mailPass; Layout.fillWidth: true; placeholderText: qsTr("App password"); echoMode: TextInput.Password }
-                    Flat { text: qsTr("Get One"); onClicked: Qt.openUrlExternally("https://myaccount.google.com/apppasswords") }
-                }
-                Field { id: email; Layout.fillWidth: true; placeholderText: qsTr("Send to (blank for the same address)") }
-            }
+            Field { id: email; visible: mail.checked; Layout.fillWidth: true; placeholderText: qsTr("Send to (blank for the sender)") }
             Toggle { Layout.fillWidth: true; id: phone; text: qsTr("Alert my phone") }
             RowLayout {
                 visible: phone.checked

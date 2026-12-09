@@ -133,13 +133,14 @@ void Backend::signOut() {
     m_problem.clear();
     reload();
 }
-QString Backend::saveAlerts(bool notify, bool mail, const QString &email, const QString &smtpUser, const QString &smtpHost, const QString &password, bool phone, bool pc) {
-    if (mail && (!email.contains('@') || !smtpUser.contains('@') || smtpHost.trimmed().isEmpty()))
-        return tr("Email needs an address to send to, one to send from, and a mail server.");
-    if (mail && password.isEmpty() && Check::secret("email").isEmpty())
-        return tr("Paste the app password.");
-    if (!password.isEmpty() && !Check::storeSecret("email", password.simplified().remove(' '))) // Google shows app passwords with spaces
-        return tr("The email password could not be stored in the keyring.");
+QString Backend::saveAlerts(bool notify, bool mail, const QString &email, bool phone, bool pc) {
+    const auto sender = Check::withSender(m_config);
+    if (mail && (!sender["smtpUser"].toString().contains('@') || sender["smtpHost"].toString().isEmpty()))
+        return tr("No saved sender address was found.");
+    if (mail && !email.trimmed().isEmpty() && !email.contains('@'))
+        return tr("The address to send to needs an @.");
+    if (mail && Check::mailPassword().isEmpty())
+        return tr("No saved app password was found.");
     m_config["notify"] = notify;
     m_config["phone"] = phone;
     if (m_config.contains("pc"))
@@ -151,9 +152,7 @@ QString Backend::saveAlerts(bool notify, bool mail, const QString &email, const 
         m_config["topic"] = topic;
     }
     m_config["mail"] = mail;
-    m_config["email"] = email.trimmed();
-    m_config["smtpUser"] = smtpUser.trimmed();
-    m_config["smtpHost"] = smtpHost.trimmed();
+    m_config["email"] = email.trimmed(); // Blank sends to the sender
     if (!Check::writeMap("config.json", m_config))
         return tr("The settings could not be saved.");
     emit changed();

@@ -236,8 +236,9 @@ void popup(const QString &title, const QString &body) {
     QProcess::startDetached("notify-send", {"-a", "Finals", "-i", "finals", "--", title, body.toHtmlEscaped()});
 }
 
-QString sendMail(const QVariantMap &config, const QString &subject, const QString &body) {
-    const QString password = Check::secret("email");
+QString sendMail(const QVariantMap &profileConfig, const QString &subject, const QString &body) {
+    const auto config = Check::withSender(profileConfig);
+    const QString password = Check::mailPassword();
     if (password.isEmpty())
         return tr("The email password is not in the keyring.");
     QTemporaryFile file; // Readable only by this user
@@ -490,6 +491,29 @@ QString secret(const QString &kind) {
     return p.waitForFinished(60000) && p.exitCode() == 0 ? QString::fromUtf8(p.readAllStandardOutput()) : QString();
 }
 #endif
+
+QString mailPassword() {
+    const QString own = secret("email"), was = s_profile;
+    if (!own.isEmpty() || was == "main")
+        return own;
+    useProfile("main");
+    const QString shared = secret("email");
+    useProfile(was);
+    return shared;
+}
+QVariantMap withSender(QVariantMap config) {
+    if (config["smtpUser"].toString().isEmpty()) {
+        const QString was = s_profile;
+        useProfile("main");
+        const auto main = readMap("config.json");
+        useProfile(was);
+        config["smtpUser"] = main["smtpUser"];
+        config["smtpHost"] = main["smtpHost"];
+    }
+    if (config["email"].toString().isEmpty())
+        config["email"] = config["smtpUser"];
+    return config;
+}
 
 static QByteArray quoted(QString s) {
     s.remove('\n').remove('\r');
