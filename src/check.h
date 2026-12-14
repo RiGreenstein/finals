@@ -24,6 +24,9 @@ QString baseUrl(const QString &typed);
 // The form that presses Skip on a page of documents to acknowledge, empty when it has no Skip.
 QByteArray skipForm(const QString &html);
 QByteArray loginForm(const QString &html, const QString &user, const QString &password);
+// How many in each class got each letter, as the gradebook page holds it for its "Class Grades" ring:
+// "classID|MARKGU" to [{letter, count}].
+QHash<QString, QVariantList> markCounts(const QString &html);
 // The object a page's script assigns to `name`.
 QVariantMap scriptObject(const QString &html, const QString &name);
 

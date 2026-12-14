@@ -35,6 +35,11 @@ double finalWeight(const QVariantMap &course);
 // Scores in order of their dates, as the grade after each day: [{date, percent}]. An estimate, since
 // the gradebook only tells when work was due.
 QVariantList history(const QVariantMap &course);
+// Where a grade stands in its class, from how many got each letter (spread: [{letter, count}]) and where the percentage
+// sits in its letter's range of `scale` ([{letter, from}], best first; F below the last). An estimate, as the school
+// gives letters, not percentages. {percentile, top: the top share it is in, shares: [{letter, share, mine}]}, empty
+// when the letter is not among them.
+QVariantMap standing(const QVariantList &spread, const QString &letter, std::optional<double> percent, const QVariantList &scale);
 // marks: [{letter, level}], level 0 regular, 1 honors or AP (a point more for a C or better), 2 left out
 std::optional<double> gpa(const QVariantList &marks, bool weighted, bool plusMinus);
 // What studying can still decide. needs: [{letter, from, need}] from the top. Returns {letter, need, swing}: the best

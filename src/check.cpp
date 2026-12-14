@@ -175,6 +175,7 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
         if (!Check::semesterKey(Check::markPeriod(p["MarkPeriods"].toList())["Name"].toString(), QDate::currentDate()).isEmpty())
             before = p;
     }
+    const auto spread = Check::markCounts(html);
     if ((period.isEmpty() || student.isEmpty()) && html.contains("Acknowledgements.aspx"))
         return {{}, tr("StudentVUE wants something acknowledged first. Sign in on the StudentVUE website once and press Acknowledge.")};
     if (period.isEmpty() || student.isEmpty())
@@ -271,6 +272,11 @@ Result viaPortal(const QString &base, const QString &user, const QString &passwo
         }
         if (!failed.isEmpty())
             return {{}, failed};
+        for (auto &c : classes) {
+            auto m = c.toMap();
+            m["spread"] = spread.value(m["id"].toString() + '|' + chosen["GU"].toString().toUpper());
+            c = m;
+        }
         return {Grades::fromPortal(chosen.value("Name", period["Name"]).toString(), classes), {}};
     };
     Result result = load(period);
@@ -422,6 +428,24 @@ static QString attribute(const QString &tag, const QString &name) {
     return v.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
 }
 static const QRegularExpression tag("<(?:input|button)\\b[^>]*>", QRegularExpression::CaseInsensitiveOption);
+QHash<QString, QVariantList> markCounts(const QString &html) {
+    static const QRegularExpression row("<div class=\"gb-class-row\" data-guid='(\\d+)'[^>]*data-mark-gu='([^']+)'"),
+        mark("<span class=\"mark\">([^<]*)</span>\\s*<span class=\"mark-count\">\\s*(\\d+)");
+    QHash<QString, QVariantList> out;
+    for (auto it = row.globalMatch(html); it.hasNext();) {
+        const auto m = it.next();
+        const auto next = row.match(html, m.capturedEnd());
+        const QString part = html.mid(m.capturedEnd(), (next.hasMatch() ? next.capturedStart() : html.size()) - m.capturedEnd());
+        QVariantList counts;
+        for (auto c = mark.globalMatch(part); c.hasNext();) {
+            const auto one = c.next();
+            counts.append(QVariantMap{{"letter", one.captured(1).trimmed()}, {"count", one.captured(2).toInt()}});
+        }
+        if (!counts.isEmpty())
+            out[m.captured(1) + '|' + m.captured(2).toUpper()] = counts;
+    }
+    return out;
+}
 QByteArray skipForm(const QString &html) {
     QByteArray out;
     bool skip = false;

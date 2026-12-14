@@ -47,7 +47,7 @@ public:
     Q_INVOKABLE QVariant needed(const QVariantMap &course, const QVariantMap &plan, double target) const; // Percent, or null
     Q_INVOKABLE QVariant projected(const QVariantMap &course, const QVariantList &replaced, const QVariantList &added) const;
     Q_INVOKABLE QVariantList history(const QVariantMap &course) const { return Grades::history(course); }
-    Q_INVOKABLE QVariantList overview() const; // [{course, target, needed, final, study, level, letter}]
+    Q_INVOKABLE QVariantList overview() const; // [{course, target, needed, final, study, level, letter, standing}]
     Q_INVOKABLE QVariantList semesters() const; // Past ones: [{label, gpa, weighted, count, own}], own: typed in
     Q_INVOKABLE QVariantMap likely(const QVariantMap &course, const QString &category) const { return Grades::likely(course, category); }
     Q_INVOKABLE QVariantList outcomes(const QVariantMap &course, const QVariantMap &assignment) const; // With nothing, 70% and all of it

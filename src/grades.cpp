@@ -91,6 +91,8 @@ QVariantMap normalize(const QVariantMap &raw) {
             if (marks.size() > 1)
                 title += " · " + mark["markname"].toString();
             QVariantMap entry{{"id", id}, {"title", title}, {"teacher", course["staff"]}, {"letter", mark["calculatedscorestring"]}};
+            if (!mark["spread"].toList().isEmpty())
+                entry["spread"] = mark["spread"];
             QVariantList categories, assignments;
             const auto summary = mark["gradecalculationsummary"];
             for (const char *name : {"assignmentgradecalc", "assignmentgradecalcs", "gradecalcs"}) {
@@ -267,7 +269,7 @@ QVariantMap fromPortal(const QString &period, const QVariantList &classes) {
                 {"calculatedscorestring", manual.isEmpty() ? graded["calculatedMark"].toString() : manual},
                 // On another scale, such as 0 to 4, it is not a percentage.
                 {"calculatedscoreraw", graded["maxValue"].toDouble() == 100 ? graded["totalWeightedPercentage"] : QVariant()},
-                {"gradecalculationsummary", QVariantMap{{"assignmentgradecalc", rows}}}, {"assignments", assignments}}}}});
+                {"gradecalculationsummary", QVariantMap{{"assignmentgradecalc", rows}}}, {"assignments", assignments}, {"spread", c["spread"]}}}}});
     }
     auto out = normalize({{"reportingperiod", QVariantMap{{"gradeperiod", period}}}, {"courses", courses}});
     auto list = out["courses"].toList();
@@ -279,6 +281,38 @@ QVariantMap fromPortal(const QString &period, const QVariantList &classes) {
     }
     out["courses"] = list;
     return out;
+}
+
+QVariantMap standing(const QVariantList &spread, const QString &letter, std::optional<double> percent, const QVariantList &scale) {
+    QStringList order; // Best first
+    for (const auto &s : scale)
+        order += s.toMap()["letter"].toString().left(1);
+    order += "F";
+    QList<double> counts(order.size());
+    double total = 0;
+    for (const auto &v : spread) {
+        const auto i = order.indexOf(v.toMap()["letter"].toString().left(1)); // A- counts as an A, N/A not at all
+        if (i >= 0) {
+            counts[i] += v.toMap()["count"].toDouble();
+            total += v.toMap()["count"].toDouble();
+        }
+    }
+    const auto mine = order.indexOf(letter.left(1));
+    if (mine < 0 || total <= 0 || counts[mine] <= 0)
+        return {};
+    double below = 0;
+    for (auto i = mine + 1; i < order.size(); ++i)
+        below += counts[i];
+    // Where the percentage sits between this letter's cutoff and the next one up; the middle without one.
+    const double low = mine < scale.size() ? scale[mine].toMap()["from"].toDouble() : 0,
+                 high = mine > 0 ? scale[mine - 1].toMap()["from"].toDouble() : 100;
+    const double within = percent && high > low ? std::clamp((*percent - low) / (high - low), 0., 1.) : .5;
+    QVariantList shares;
+    for (qsizetype i = 0; i < order.size(); ++i)
+        if (counts[i] > 0)
+            shares.append(QVariantMap{{"letter", order[i]}, {"share", 100 * counts[i] / total}, {"mine", i == mine}});
+    const double percentile = 100 * (below + within * counts[mine]) / total;
+    return {{"percentile", percentile}, {"top", std::max(1., std::round(100 - percentile))}, {"shares", shares}};
 }
 
 QVariantMap fromXml(const QByteArray &bytes) {

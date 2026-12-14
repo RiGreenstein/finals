@@ -60,6 +60,7 @@ ApplicationWindow {
         return qsTr("%1 for %2").arg(pct(Math.ceil(s.need * 10) / 10)).arg(/^[AF]/.test(s.letter) ? qsTr("an %1").arg(s.letter) : qsTr("a %1").arg(s.letter)) + (r.guess ? qsTr(" if it's worth 20%") : qsTr(" on the final"))
     }
     readonly property string courseId: course ? course.id : ""
+    readonly property var standing: rows.find(r => r.course.id === courseId)?.standing ?? ({})
     onCourseIdChanged: { plan = course ? backend.plan(course) : ({}); replaced = ({}); added = [] }
 
     function pct(v) { return v === undefined || v === null ? "–" : (Math.round(v * 100) / 100).toLocaleString(Qt.locale(), "f", 2).replace(/[.,]?0+$/, "") + "%" }
@@ -541,7 +542,11 @@ ApplicationWindow {
                                 Txt { text: entry.modelData.course.title; textFormat: Text.PlainText; font.pixelSize: 15; font.weight: Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
                                 Dim { text: win.advice(entry.modelData); elide: Text.ElideRight; Layout.fillWidth: true }
                             }
-                            Figure { text: entry.modelData.course.percent === undefined ? "–" : win.brief(entry.modelData.course.percent) + "%"; font.pixelSize: 17; font.weight: Font.Medium }
+                            ColumnLayout {
+                                spacing: 0
+                                Figure { Layout.alignment: Qt.AlignRight; text: entry.modelData.course.percent === undefined ? "–" : win.brief(entry.modelData.course.percent) + "%"; font.pixelSize: 17; font.weight: Font.Medium }
+                                Dim { Layout.alignment: Qt.AlignRight; visible: entry.modelData.standing.top !== undefined; text: qsTr("Top %1%").arg(entry.modelData.standing.top); font.pixelSize: 12 }
+                            }
                             Dim { Layout.preferredWidth: 22; text: entry.modelData.letter; textFormat: Text.PlainText; font.pixelSize: 15 }
                             Dim { Layout.rightMargin: 16; text: "›"; font.pixelSize: 20; opacity: .6 }
                         }
@@ -571,6 +576,46 @@ ApplicationWindow {
                         Figure { Layout.alignment: Qt.AlignRight; text: win.pct(win.course?.percent); font.pixelSize: 30; font.weight: Font.Bold; font.letterSpacing: -.6 }
                         Dim { Layout.alignment: Qt.AlignRight; text: win.course?.letter ?? ""; textFormat: Text.PlainText; font.pixelSize: 15 }
                     }
+                }
+                // Where the grade stands in the class: each letter's share, with this one's own in the accent.
+                ColumnLayout {
+                    id: classRank
+                    visible: win.standing.shares !== undefined
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: qsTr("Top %1% of the class").arg(win.standing.top) + ", " + (win.standing.shares ?? []).map(s => s.letter + " " + Math.round(s.share) + "%").join(", ")
+                    RowLayout {
+                        Txt { text: qsTr("Top %1% of the class").arg(win.standing.top); font.weight: Font.Medium; Layout.fillWidth: true }
+                        Dim { text: qsTr("%1th percentile").arg(Math.round(win.standing.percentile ?? 0)) }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: 8
+                        Row {
+                            anchors.fill: parent
+                            spacing: 2
+                            Repeater {
+                                model: win.standing.shares ?? []
+                                Rectangle {
+                                    required property var modelData
+                                    width: Math.max(2, (classRank.width - 2 * ((win.standing.shares ?? []).length - 1)) * modelData.share / 100)
+                                    height: 8; radius: 4
+                                    color: modelData.mine ? theme.accent : win.hair
+                                }
+                            }
+                        }
+                        // Best on the left, so the top share is measured from there.
+                        Rectangle { x: Math.min(parent.width - 2, parent.width * (100 - (win.standing.percentile ?? 0)) / 100); y: -3; width: 2; height: 14; radius: 1; color: win.ink }
+                    }
+                    Row {
+                        spacing: 14
+                        Repeater {
+                            model: win.standing.shares ?? []
+                            Dim { required property var modelData; text: modelData.letter + " " + Math.round(modelData.share) + "%"; font.pixelSize: 12; color: modelData.mine ? win.ink : theme.secondary }
+                        }
+                    }
+                    Caption { leftPadding: 0; text: qsTr("Estimated from how many in the class got each letter, and where your grade sits in yours.") }
                 }
                 Segments { Layout.alignment: Qt.AlignHCenter; names: [qsTr("Final"), qsTr("What If"), qsTr("History")] }
 

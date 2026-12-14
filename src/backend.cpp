@@ -274,7 +274,8 @@ QVariantList Backend::overview() const {
             {"final", final}, {"guess", final["ids"].toStringList().isEmpty() && !m_config["plans"].toMap().contains(id) && Grades::finalWeight(c) <= 0},
             {"study", final["graded"].toBool() ? Grades::study({}) : Grades::study(needs)},
             {"likely", Grades::likely(c, QString())}, {"level", level(id, c["title"].toString())},
-            {"letter", letterOf(c, *this)}});
+            {"letter", letterOf(c, *this)},
+            {"standing", Grades::standing(c["spread"].toList(), letterOf(c, *this), c.contains("percent") ? std::optional(c["percent"].toDouble()) : std::nullopt, scale())}});
     }
     return out;
 }

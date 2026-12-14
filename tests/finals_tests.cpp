@@ -197,6 +197,25 @@ private slots:
         QCOMPARE(Check::skipForm(page), QByteArray("__VIEWSTATE=v%261&a%24btnSkip=Skip"));
         QVERIFY(Check::skipForm("<input type=\"hidden\" name=\"x\" value=\"1\">").isEmpty());
     }
+    void classStanding() {
+        const QString page = "<div class=\"gb-class-row\" data-guid='7' data-period='x' data-mark-gu='ab-c'><div scope=\"row\">US</div>"
+            "<li><span class=\"mark\">A</span>\n <span class=\"mark-count\">60</span></li><li><span class=\"mark\">B</span><span class=\"mark-count\">30</span></li>"
+            "<li><span class=\"mark\">N/A</span><span class=\"mark-count\">5</span></li><li><span class=\"mark\">C</span><span class=\"mark-count\">10</span></li>"
+            "<div class=\"gb-class-row\" data-guid='8' data-period='x' data-mark-gu='d'>";
+        const auto counts = Check::markCounts(page);
+        QCOMPARE(counts.size(), 1);
+        const auto spread = counts["7|AB-C"];
+        QCOMPARE(spread.size(), 4);
+        const QVariantList scale{QVariantMap{{"letter", "A"}, {"from", 90}}, QVariantMap{{"letter", "B"}, {"from", 80}}, QVariantMap{{"letter", "C"}, {"from", 70}}, QVariantMap{{"letter", "D"}, {"from", 60}}};
+        // 40 of 100 below an A; a 95 is half way through the A's 60.
+        auto s = Grades::standing(spread, "A", 95, scale);
+        QCOMPARE(s["percentile"].toDouble(), 70.);
+        QCOMPARE(s["top"].toDouble(), 30.);
+        QCOMPARE(s["shares"].toList().size(), 3); // N/A left out
+        QVERIFY(Grades::standing(spread, "A-", 100, scale)["top"].toDouble() == 1.); // A- counts as an A; never "top 0%"
+        QCOMPARE(Grades::standing(spread, "B", 85, scale)["percentile"].toDouble(), 25.);
+        QVERIFY(Grades::standing(spread, "D", 65, scale).isEmpty()); // Nobody shown with a D
+    }
     void pcHealth() {
         const auto now = QDateTime::fromString("2026-12-02T12:00:00", Qt::ISODate);
         QVariantMap s;
